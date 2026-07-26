@@ -222,3 +222,10 @@ credentials without reliable visual feedback of what's displayed.
 Chromium runs with `--no-sandbox` (needed in a container without extended
 privileges) — do not navigate to untrusted content with this instance
 outside of a test/dev use case.
+
+## License
+
+[MIT](LICENSE) — fork it, run it commercially, vendor pieces of it; just keep the
+copyright notice. The image bundles Chromium, which stays under its own
+[BSD-3-Clause](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/LICENSE)
+license.
