@@ -34,11 +34,15 @@ jobs:
       - name: Smoke-test the Linux binary
         run: |
           ./dist/browser-remote-linux-x64 > /tmp/browser-remote.log 2>&1 &
+          # Attendre NOTRE ligne de démarrage, pas un simple "listening on" :
+          # Chrome écrit lui aussi "DevTools listening on ws://..." bien avant
+          # que le serveur n'écoute, et attendre ça revient à ne pas attendre.
+          ready="browser-remote listening on"
           for _ in $(seq 1 120); do
-            grep -q "listening on" /tmp/browser-remote.log && break
+            if grep -q "$ready" /tmp/browser-remote.log; then break; fi
             sleep 1
           done
-          grep -q "listening on" /tmp/browser-remote.log || { cat /tmp/browser-remote.log; exit 1; }
+          if ! grep -q "$ready" /tmp/browser-remote.log; then cat /tmp/browser-remote.log; exit 1; fi
           node scripts/smoke.mjs http://127.0.0.1:3000
 
       - name: Show server log
