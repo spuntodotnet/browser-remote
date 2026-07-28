@@ -1,7 +1,8 @@
 import http from "node:http";
 import { WebSocketServer } from "ws";
 import { spawnChrome, waitForChrome } from "./chrome.js";
-import { cdpProxy, isProxiedPath } from "./proxy.js";
+import { resolveChrome } from "./chromeResolver.js";
+import { proxyHttp, proxyWs, isProxiedPath } from "./proxy.js";
 import { handleAppRoute } from "./routes.js";
 import { handleAgentRoute } from "./agent/routes.js";
 import { attachScreencast } from "./screencast.js";
@@ -11,8 +12,16 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = "0.0.0.0";
 const SCREENCAST_RE = /^\/api\/tabs\/([^/]+)\/screencast$/;
 
-spawnChrome();
-await waitForChrome();
+// Toute erreur de mise en route de Chrome porte déjà un message rédigé pour
+// l'utilisateur (chemin cherché, paquet manquant, quoi faire) : on l'affiche
+// tel quel plutôt qu'une stack trace, qui n'apprendrait rien de plus.
+try {
+  spawnChrome(await resolveChrome());
+  await waitForChrome();
+} catch (err) {
+  console.error(err.userFacing ? `\n${err.message}\n` : err);
+  process.exit(1);
+}
 console.log("Chrome CDP prêt.");
 await ensureDefaultTab();
 
@@ -21,7 +30,7 @@ const screencastWss = new WebSocketServer({ noServer: true });
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   if (isProxiedPath(pathname)) {
-    return cdpProxy.web(req, res);
+    return proxyHttp(req, res);
   }
   const onError = (err) => {
     console.error(err);
@@ -46,7 +55,7 @@ server.on("upgrade", (req, socket, head) => {
       attachScreencast(clientWs, screencastMatch[1]);
     });
   } else if (isProxiedPath(pathname)) {
-    cdpProxy.ws(req, socket, head);
+    proxyWs(req, socket, head);
   } else {
     socket.destroy();
   }

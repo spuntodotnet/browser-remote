@@ -9,17 +9,20 @@
   "scripts": {
     "start": "node src/server.js",
     "mcp": "node mcp/server.js",
-    "agent-dev": "node src/agent/standalone.js"
+    "agent-dev": "node src/agent/standalone.js",
+    "build": "node scripts/build.mjs",
+    "build:all": "node scripts/build.mjs --all"
   },
   "bin": {
     "browser-remote-mcp": "mcp/server.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
-    "http-proxy": "^1.18.1",
+    "@puppeteer/browsers": "^3.0.6",
     "puppeteer-core": "^24.0.0",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "zod": "^3.25.76"
   }
 }
