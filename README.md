@@ -1,10 +1,12 @@
 # browser-remote
 
-Standalone Docker image providing remote interactive control of a headless
-browser (Chromium + Chrome DevTools Protocol): a real tab bar, an embedded
-screen (canvas + `Page.startScreencast`, clicks/keyboard forwarded live),
-back/forward/reload/address bar, and a button to open full DevTools when
-advanced inspection is needed.
+Remote interactive control of a headless browser (Chromium + Chrome DevTools
+Protocol): a real tab bar, an embedded screen (canvas + `Page.startScreencast`,
+clicks/keyboard forwarded live), back/forward/reload/address bar, and a button
+to open full DevTools when advanced inspection is needed.
+
+Ships two ways: a **Docker image**, or a **single self-contained executable**
+with no runtime to install (see [Standalone binary](#standalone-binary-no-docker)).
 
 Based on Chromium (BSD license, `apt install chromium`) — no dependency on
 browserless. Full technical context and obstacles encountered during
@@ -34,12 +36,72 @@ Environment variables:
 | Variable | Default | Usage |
 |---|---|---|
 | `PORT` | `3000` | Server listening port |
-| `CHROME_BIN` | `chromium` (`/usr/bin/chromium` in the image) | Chrome/Chromium binary |
-| `CHROME_USER_DATA_DIR` | `/tmp/chrome-profile` | Chrome profile |
+| `CHROME_BIN` | auto (`/usr/bin/chromium` in the image) | Chrome/Chromium binary. Set it and it is used as-is — a wrong path is an error, never a silent fallback |
+| `CHROME_USER_DATA_DIR` | `/tmp/chrome-profile` in the image, per-OS data dir otherwise | Chrome profile |
 | `EXTRA_CA_CERT_PATH` | `/certs/extra-ca.pem` | See "Additional local CA" below |
 | `ACTIVATE_STEALTH_PLUGIN` | disabled | `true`/`1` to enable `puppeteer-extra-plugin-stealth` (anti-fingerprinting, see below) |
 | `AGENT_ENABLE_EVAL` | disabled | `true`/`1` to enable `POST /api/agent/eval` (arbitrary JS — see "Agent API") |
 | `CDP_EXTERNAL_URL` | — | dev only: point the agent layer at a **remote** container's Chrome (e.g. `npm run agent-dev`) |
+| `CHROME_NO_SANDBOX` | auto (on when running as root) | Force Chrome's sandbox off/on. Kept **on** for the standalone binary on a normal user account |
+| `CHROME_VERSION` | `stable` | Which Chrome to download when none is found |
+| `BROWSER_REMOTE_NO_DOWNLOAD` | disabled | `1` to never download Chrome — fail with an explanation instead |
+| `BROWSER_REMOTE_CACHE_DIR` | per-OS cache dir | Where a downloaded Chrome is stored |
+
+## Standalone binary (no Docker)
+
+A single executable, nothing else to install — no Node, no Docker. Grab the
+one for your platform from the [releases](https://github.com/spuntodotnet/browser-remote/releases)
+and run it:
+
+```bash
+chmod +x browser-remote-linux-x64
+./browser-remote-linux-x64
+# → http://localhost:3000/
+```
+
+Building it yourself needs [Bun](https://bun.sh) (only to compile — the server
+itself is plain Node, and the Docker image still runs it under Node):
+
+```bash
+npm ci
+npm run build       # for this machine, into dist/
+npm run build:all   # the 5 published platforms, cross-compiled
+```
+
+### What about Chrome?
+
+The binary carries the app, not the browser — Chrome is ~170 MB and is the one
+thing Docker was really providing here. On startup it looks, in order:
+
+1. **`CHROME_BIN`**, if set. If it points nowhere, that is an error — setting
+   the variable states an intent, so it will not quietly download 170 MB behind
+   your back.
+2. **A browser already installed** — Chrome, Chromium or Edge, at the usual
+   locations for your OS.
+3. **A Chrome downloaded on a previous run**, from the cache.
+4. **A fresh download** (once, into the cache). `BROWSER_REMOTE_NO_DOWNLOAD=1`
+   turns this off.
+
+On macOS and Windows a downloaded Chrome is self-contained. **On Linux it is
+not**: it still needs system libraries, which is exactly what `apt install` was
+doing inside the image. So the binary checks them before launching and, if any
+are missing, tells you which package to install rather than dying on a cryptic
+Chrome error:
+
+```
+Chrome cannot start: 16 shared libraries are missing.
+  /root/.cache/browser-remote/chrome/linux-151.0.7922.47/chrome-linux64/chrome
+  - libnspr4.so
+  - libnss3.so
+  …
+On Debian/Ubuntu:
+  sudo apt-get install -y libnspr4 libnss3 libatk1.0-0 …
+```
+
+The profile lives in a real data directory (`~/.local/share/browser-remote`,
+`~/Library/Application Support/…`, `%LOCALAPPDATA%\…`), not `/tmp` — so logged-in
+sessions survive a reboot. And unlike in the container, Chrome's sandbox stays
+**on** unless you run as root.
 
 ## Additional local CA (HTTPS with a non-public certificate)
 
@@ -165,6 +227,21 @@ specific one.
 
 (or `"command": "node", "args": ["mcp/server.js"]` from a checkout).
 
+The standalone binary carries this server too — `--mcp` runs it instead of the
+web server, so an agent can drive the browser on a machine with no Node at all:
+
+```json
+{
+  "mcpServers": {
+    "browser": {
+      "command": "/path/to/browser-remote",
+      "args": ["--mcp"],
+      "env": { "BROWSER_REMOTE_URL": "http://localhost:3000" }
+    }
+  }
+}
+```
+
 ## Scripting (Puppeteer)
 
 The `/json/*`/`/devtools/*` proxy above also lets you drive the same Chrome
@@ -204,6 +281,21 @@ including those opened from the web UI) — this is normal Puppeteer behavior
 for a browser it launched itself, but surprising here since we're connecting
 to a browser we don't own. Always use `browser.disconnect()` to detach
 without stopping Chrome.
+
+## Checking it works
+
+`scripts/smoke.mjs` exercises a running instance end to end — the UI, the CDP
+proxy over HTTP *and* WebSocket, an external Puppeteer driving the browser
+through that proxy, the screencast, and the agent layer:
+
+```bash
+node scripts/smoke.mjs http://127.0.0.1:3000
+```
+
+It needs no network (it serves its own test page) and is what CI runs against
+the compiled binary. Worth running against both the binary and `npm start`
+when touching anything around the proxy or the WebSockets: that is where the
+two runtimes have already been caught behaving differently.
 
 ## Security — important
 

@@ -1,11 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
 import { CDP_BASE_URL } from "./chrome.js";
 import { activateTab, openTab, closeTab } from "./cdpClient.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const INDEX_HTML = await readFile(join(__dirname, "public", "index.html"), "utf8");
+import { INDEX_HTML } from "./assets.js";
 
 function sendJson(res, status, obj) {
   const body = JSON.stringify(obj);

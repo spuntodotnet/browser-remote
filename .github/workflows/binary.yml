@@ -1,0 +1,63 @@
+name: Standalone binary
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pour attacher les binaires à la release (tags uniquement)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      # Les 5 plateformes depuis ce seul runner : Bun cross-compile, aucune
+      # matrice de runners nécessaire.
+      - run: npm run build:all
+
+      # Le runner GitHub embarque déjà Chrome : la chaîne de résolution s'arrête
+      # donc à l'étape « navigateur déjà installé » et ne télécharge rien. Si un
+      # jour ce n'était plus le cas, le test passerait quand même — il serait
+      # juste plus lent le temps du téléchargement.
+      - name: Smoke-test the Linux binary
+        run: |
+          ./dist/browser-remote-linux-x64 > /tmp/browser-remote.log 2>&1 &
+          # Attendre NOTRE ligne de démarrage, pas un simple "listening on" :
+          # Chrome écrit lui aussi "DevTools listening on ws://..." bien avant
+          # que le serveur n'écoute, et attendre ça revient à ne pas attendre.
+          ready="browser-remote listening on"
+          for _ in $(seq 1 120); do
+            if grep -q "$ready" /tmp/browser-remote.log; then break; fi
+            sleep 1
+          done
+          if ! grep -q "$ready" /tmp/browser-remote.log; then cat /tmp/browser-remote.log; exit 1; fi
+          node scripts/smoke.mjs http://127.0.0.1:3000
+
+      - name: Show server log
+        if: always()
+        run: grep -v "^\[chrome\]" /tmp/browser-remote.log || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-remote-binaries
+          path: dist/browser-remote-*
+          retention-days: 14
+
+      - name: Attach binaries to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/browser-remote-*
+          generate_release_notes: true

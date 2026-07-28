@@ -5,10 +5,10 @@
 > plus que créer/arrêter le worker — c'est **toi**, l'agent, qui pilotes tout le
 > reste en suivant ce fichier.
 >
-> ⚠️ **Stub à étoffer.** Ce repo n'a pas encore de suite de tests automatisés
-> (`package.json` n'expose qu'un `start`). En attendant, la vérification est un
-> sanity-check manuel (le serveur démarre / le conteneur build et répond).
-> Remplacer l'étape « Tester » quand de vrais tests existent.
+> ⚠️ **Stub partiellement étoffé.** Il n'y a pas de tests unitaires, mais
+> `scripts/smoke.mjs` vérifie l'essentiel de bout en bout sur une instance qui
+> tourne (voir l'étape 2). À compléter par de vrais tests si le besoin s'en fait
+> sentir.
 
 ## Contexte de départ (déjà en place quand tu démarres)
 
@@ -22,17 +22,28 @@
 Réalise la demande (titre + description de la carte). Commit au fur et à mesure
 sur la branche courante.
 
-## 2. Vérifier (sanity-check, faute de suite de tests)
+## 2. Vérifier
 
 ```bash
 docker compose up -d --build   # le conteneur doit builder et démarrer
-docker compose ps              # service up
 docker compose logs --tail=50  # pas d'erreur au boot
-# puis vérifier que l'UI/API répond (port 3001, voir README) — idéalement en
-# exerçant concrètement le changement apporté.
+node scripts/smoke.mjs http://127.0.0.1:3000   # port du compose
 ```
 
-_(TODO : ajouter une vraie suite de tests et l'appeler ici.)_
+Le smoke test couvre l'UI, le proxy CDP (HTTP + WebSocket), un puppeteer
+externe, le screencast et la couche agent. Il ne demande aucun accès réseau.
+
+**Si le changement touche le proxy, les WebSockets ou le démarrage de Chrome**,
+le passer aussi sur le binaire compilé — c'est là que les deux runtimes se sont
+déjà comportés différemment :
+
+```bash
+npm run build && ./dist/browser-remote &
+node scripts/smoke.mjs http://127.0.0.1:3000
+```
+
+Et dans tous les cas, exercer concrètement le changement apporté : le smoke test
+vérifie la plomberie, pas ta feature.
 
 ## 3. Livrer
 
